@@ -3,17 +3,63 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Conduit Abacus — 2D Strategy Puzzle</title>
+  <title>Conduit Abacus — Futuristic Strategy Puzzle</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app">
+  <!-- Animated Futuristic Background Canvas -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="bg-vignette" aria-hidden="true"></div>
+
+  <!-- Main Menu Screen -->
+  <section id="screen-menu" class="screen-overlay active" aria-label="Main Menu">
+    <div class="menu-card">
+      <div class="menu-emblem" aria-hidden="true">
+        <span class="emblem-ring"></span>
+        <span class="emblem-core">◈</span>
+      </div>
+      <div class="menu-kicker">QUANTUM LOGIC MATRIX</div>
+      <h1 class="menu-title">CONDUIT ABACUS</h1>
+      <p class="menu-tagline">Slide metallic beads. Bridge plasma conduits. Harmonize every target node.</p>
+
+      <div class="menu-buttons">
+        <button id="menu-play" class="btn btn-hero">
+          <span class="btn-glow"></span>
+          <span class="btn-text">▶ PLAY</span>
+        </button>
+        <div class="menu-row">
+          <button id="menu-levels" class="btn btn-glass">☰ LEVELS</button>
+          <button id="menu-settings" class="btn btn-glass">⚙ SETTINGS</button>
+        </div>
+        <button id="menu-exit" class="btn btn-ghost-danger">⏻ EXIT</button>
+      </div>
+
+      <div class="menu-footer">
+        <span id="menu-progress-badge" class="progress-chip">0 / 30 ★ COLLECTED</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Standby / Exit Screen -->
+  <section id="screen-exit" class="screen-overlay hidden" aria-label="Session Standby">
+    <div class="menu-card exit-card">
+      <div class="modal-badge">SYSTEM STANDBY</div>
+      <h2 class="exit-title">Matrix Disconnected</h2>
+      <p class="menu-tagline">Your progress has been saved locally. You may close this tab or re-initialize the core.</p>
+      <div class="menu-buttons">
+        <button id="btn-reenter" class="btn btn-hero">↻ RE-INITIALIZE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Game Interface -->
+  <div id="app" class="app-shell hidden">
     <header class="hud-bar">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">◈</div>
         <div>
           <h1>CONDUIT ABACUS</h1>
-          <p class="subtitle">Slide beads. Bridge circuits. Balance the sum.</p>
+          <p class="subtitle">Quantum Circuit Matrix</p>
         </div>
       </div>
 
@@ -28,7 +74,7 @@
         </div>
         <div class="stat-pill">
           <span class="stat-label">PAR</span>
-          <span id="hud-par" class="stat-value">3</span>
+          <span id="hud-par" class="stat-value">2</span>
         </div>
       </div>
 
@@ -36,8 +82,9 @@
         <button id="btn-undo" class="btn" title="Undo (Z)">↶ Undo</button>
         <button id="btn-reset" class="btn" title="Reset Level (R)">⟳ Reset</button>
         <button id="btn-levels" class="btn" title="Select Level">☰ Levels</button>
-        <button id="btn-help" class="btn" title="How to Play">? Guide</button>
-        <button id="btn-mute" class="btn btn-icon" title="Toggle Sound">🔊</button>
+        <button id="btn-settings" class="btn" title="Settings">⚙ Settings</button>
+        <button id="btn-help" class="btn btn-icon" title="How to Play">?</button>
+        <button id="btn-exit" class="btn btn-danger-outline" title="Return to Menu">⏻ Exit</button>
       </div>
     </header>
 
@@ -48,6 +95,10 @@
       </div>
 
       <div class="canvas-container">
+        <div class="corner-accent tl" aria-hidden="true"></div>
+        <div class="corner-accent tr" aria-hidden="true"></div>
+        <div class="corner-accent bl" aria-hidden="true"></div>
+        <div class="corner-accent br" aria-hidden="true"></div>
         <canvas id="game-canvas" aria-label="Conduit Abacus Puzzle Board"></canvas>
       </div>
 
@@ -69,10 +120,10 @@
       <div class="modal-badge">CIRCUIT STABILIZED</div>
       <h2 id="complete-title">Level Complete!</h2>
       <div id="complete-stars" class="stars-row" aria-label="Star rating">★★★</div>
-      <p id="complete-stats" class="modal-desc">Solved in 3 moves (Par 3)</p>
+      <p id="complete-stats" class="modal-desc">Solved in 2 moves (Par 2)</p>
       <div class="modal-actions">
         <button id="btn-replay" class="btn">Replay</button>
-        <button id="btn-next" class="btn btn-primary">Next Level →</button>
+        <button id="btn-next" class="btn btn-hero">Next Level →</button>
       </div>
     </div>
   </div>
@@ -81,10 +132,62 @@
   <div id="modal-levels" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="levels-title">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="levels-title">Select Puzzle</h2>
+        <h2 id="levels-title">Select Matrix Node</h2>
         <button id="btn-close-levels" class="btn btn-icon" aria-label="Close">✕</button>
       </div>
       <div id="levels-grid" class="levels-grid"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="settings-title">System Settings</h2>
+        <button id="btn-close-settings" class="btn btn-icon" aria-label="Close">✕</button>
+      </div>
+      <div class="settings-list">
+        <label class="setting-row">
+          <div>
+            <div class="setting-name">Synthesizer Audio</div>
+            <div class="setting-desc">Tactile bead clacks and circuit lock chimes</div>
+          </div>
+          <input type="checkbox" id="set-sound" class="toggle-switch" checked>
+        </label>
+
+        <label class="setting-row">
+          <div>
+            <div class="setting-name">Animated Backdrop</div>
+            <div class="setting-desc">Floating quantum grid and ambient energy motes</div>
+          </div>
+          <input type="checkbox" id="set-bg-anim" class="toggle-switch" checked>
+        </label>
+
+        <label class="setting-row">
+          <div>
+            <div class="setting-name">Show Live Segment Values</div>
+            <div class="setting-desc">Display numeric charge badges along active conduits</div>
+          </div>
+          <input type="checkbox" id="set-show-values" class="toggle-switch" checked>
+        </label>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-name">Conduit Pulse Speed</div>
+            <div class="setting-desc">Adjust energy flow animation velocity</div>
+          </div>
+          <select id="set-pulse-speed" class="select-input">
+            <option value="0.7">Calm</option>
+            <option value="1.35" selected>Standard</option>
+            <option value="2.2">Overdrive</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions modal-actions-split">
+        <button id="btn-clear-progress" class="btn btn-danger-outline">Reset Saved Stars</button>
+        <button id="btn-save-settings" class="btn btn-hero">Done</button>
+      </div>
     </div>
   </div>
 
@@ -92,21 +195,21 @@
   <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="help-title">How to Play</h2>
+        <h2 id="help-title">Operator Guide</h2>
         <button id="btn-close-help" class="btn btn-icon" aria-label="Close">✕</button>
       </div>
       <div class="help-content">
-        <p><strong>Goal:</strong> Route energy from the <strong>Left Emitters</strong> to the <strong>Right Sinks</strong> so every active sink receives its exact target value.</p>
+        <p><strong>Objective:</strong> Route energy from the <strong>Left Emitters</strong> to the <strong>Right Sinks</strong> so every active sink receives its exact target value.</p>
         <ul>
-          <li><strong>Slide Beads:</strong> Drag any bead up or down its vertical brass rod. Beads on the same rod push each other and cannot pass through one another.</li>
-          <li><strong>Bridge Gaps:</strong> Dashed <em>Gap</em> cells block electricity unless a bead sits on that cell to complete the circuit.</li>
+          <li><strong>Slide Beads:</strong> Drag any metallic bead up or down its vertical rod. Beads on the same rod push each other and cannot pass through one another.</li>
+          <li><strong>Bridge Gaps:</strong> Dashed <em>Gap</em> sockets block energy unless a bead sits on that cell to complete the circuit.</li>
           <li><strong>Operators:</strong> Beads modify passing signals (<code>+1</code>, <code>+2</code>, <code>+3</code>, <code>×2</code>, <code>−1</code>).</li>
-          <li><strong>Routers (▲ / ▼):</strong> Redirect the signal one row up or down as it passes to the next column.</li>
-          <li><strong>Controls:</strong> Drag with mouse/touch, or use <kbd>Tab</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> to move beads, <kbd>Z</kbd> to undo, <kbd>R</kbd> to reset.</li>
+          <li><strong>Routers &amp; Splitters:</strong> <code>▲</code>/<code>▼</code> shift signals up/down one row; <code>⑂</code> duplicates the signal both up and down.</li>
+          <li><strong>Controls:</strong> Drag with mouse/touch, or use <kbd>Tab</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> to slide, <kbd>Z</kbd> to undo, <kbd>R</kbd> to reset.</li>
         </ul>
       </div>
       <div class="modal-actions">
-        <button id="btn-start-play" class="btn btn-primary">Got It</button>
+        <button id="btn-start-play" class="btn btn-hero">Acknowledge</button>
       </div>
     </div>
   </div>
