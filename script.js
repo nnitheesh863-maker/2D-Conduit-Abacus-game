@@ -1667,6 +1667,38 @@
       this.elTitle.textContent = `${String(lvl.id).padStart(2, '0')} · ${lvl.name}`;
       this.elHint.textContent = lvl.hint;
       this.btnUndo.disabled = this.state.undoStack.length === 0 || this.state.phase !== 'PLAYING';
+
+      // Populate live Objective Strip
+      const elSources = document.getElementById('obj-sources');
+      const elTargets = document.getElementById('obj-targets');
+      const elRestrict = document.getElementById('obj-restriction');
+      const elStatus = document.getElementById('obj-status');
+
+      if (elSources) {
+        elSources.textContent = lvl.sources.map((s) => `R${s.row + 1}: +${s.value}`).join(' · ');
+      }
+      if (elTargets) {
+        elTargets.textContent = lvl.sinks.map((s) => `R${s.row + 1} → ${s.target}`).join(' · ');
+      }
+      if (elRestrict) {
+        const gapCount = lvl.gaps.length;
+        elRestrict.textContent = `Par ≤ ${lvl.par} · ${gapCount} gap${gapCount === 1 ? '' : 's'}`;
+      }
+      if (elStatus) {
+        const matched = this.state.sim.sinkResults.filter((s) => s.matched).length;
+        const total = this.state.sim.sinkResults.length;
+        const blocked = this.state.sim.blockedSet ? this.state.sim.blockedSet.size : 0;
+        if (this.state.sim.allSolved) {
+          elStatus.textContent = `✓ All ${total} Matched`;
+          elStatus.className = 'obj-val obj-done';
+        } else if (blocked > 0) {
+          elStatus.textContent = `${matched}/${total} · ${blocked} blocked`;
+          elStatus.className = 'obj-val obj-pending';
+        } else {
+          elStatus.textContent = `${matched} / ${total} Matched`;
+          elStatus.className = 'obj-val obj-pending';
+        }
+      }
     }
 
     _showCompleteModal() {

@@ -424,6 +424,47 @@ body {
   color: var(--text-muted);
 }
 
+/* Objective Strip */
+.objective-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.obj-chip {
+  flex: 1 1 140px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(13, 19, 33, 0.72);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  font-size: 0.78rem;
+}
+
+.obj-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.obj-val {
+  font-weight: 700;
+  color: var(--accent-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.obj-val.obj-pending {
+  color: var(--accent-gold);
+}
+
+.obj-val.obj-done {
+  color: var(--accent-emerald);
+}
+
 .canvas-container {
   flex: 1;
   min-height: 430px;
