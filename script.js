@@ -692,6 +692,8 @@
       this.moves = 0;
       this.undoStack = [];
       this.customRoutes = new Map(); // "r,c" -> targetRow in col+1
+      this.levelStartTime = performance.now();
+      this.lastElapsedSec = 0;
       this.selectedBeadId = this.beads[0]?.id ?? null;
       this.phase = 'PLAYING';
       this.recompute();
@@ -701,6 +703,7 @@
       this.sim = SimulationEngine.evaluate(this.level, this.beads, this.customRoutes);
       if (this.sim.allSolved && this.phase === 'PLAYING') {
         this.phase = 'LEVEL_COMPLETE';
+        this.lastElapsedSec = Math.max(1, Math.round((performance.now() - this.levelStartTime) / 1000));
         const stars = this.computeStars();
         const prev = this.progress[this.level.id] || 0;
         if (stars > prev) {
@@ -720,6 +723,29 @@
       if (this.moves <= par) return 3;
       if (this.moves <= par + 2) return 2;
       return 1;
+    }
+
+    computeScore() {
+      const par = this.level.par;
+      const base = 1000;
+      const moveBonus = Math.max(0, (par - this.moves + 2) * 150);
+      const speedBonus = Math.max(0, 300 - this.lastElapsedSec * 5);
+      const total = base + moveBonus + speedBonus;
+      const rating =
+        this.moves <= par && this.lastElapsedSec <= 30
+          ? 'S+'
+          : this.moves <= par
+            ? 'S'
+            : this.moves <= par + 2
+              ? 'A'
+              : 'B';
+      const badge =
+        this.moves <= par && this.lastElapsedSec <= 25
+          ? '⚡ Speedster'
+          : this.moves <= par
+            ? '🎯 Precision Master'
+            : '🏆 Circuit Architect';
+      return { total, timeSec: this.lastElapsedSec, moveBonus, speedBonus, rating, badge };
     }
 
     snapshotRows() {
@@ -1983,15 +2009,30 @@
 
     _showCompleteModal() {
       const stars = this.state.computeStars();
+      const score = this.state.computeScore();
       document.getElementById('complete-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-      document.getElementById('complete-stats').textContent =
-        `Solved in ${this.state.moves} move${this.state.moves === 1 ? '' : 's'} (Par ${this.state.level.par})`;
+      const statsEl = document.getElementById('complete-stats');
+      statsEl.innerHTML =
+        `<div><strong>Score: <span id="anim-score">0</span> pts</strong> · Rank <strong>${score.rating}</strong> · ${score.badge}</div>` +
+        `<div style="margin-top:6px;font-size:0.84rem;">${this.state.moves} move${this.state.moves === 1 ? '' : 's'} (Par ${this.state.level.par}) · ${score.timeSec}s · Efficiency +${score.moveBonus} · Speed +${score.speedBonus}</div>`;
       document.getElementById('btn-next').textContent =
         this.state.levelIndex === LEVELS.length - 1 ? 'Play Again from 01 →' : 'Next Level →';
 
       setTimeout(() => {
         if (this.state.phase === 'LEVEL_COMPLETE') {
           this.modalComplete.classList.remove('hidden');
+          // Animate score counter smoothly
+          const scoreEl = document.getElementById('anim-score');
+          if (scoreEl) {
+            const start = performance.now();
+            const dur = 650;
+            const tick = (now) => {
+              const p = Math.min(1, (now - start) / dur);
+              scoreEl.textContent = String(Math.round(score.total * p));
+              if (p < 1) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }
         }
       }, 420);
     }
