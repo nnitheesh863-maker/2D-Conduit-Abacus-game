@@ -23,6 +23,7 @@
       neg: { top: '#fb7185', mid: '#e11d48', bot: '#881337', border: '#fda4af', glow: '#f43f5e', text: '#fff1f2' }
     },
     mul: { top: '#a5b4fc', mid: '#6366f1', bot: '#312e81', border: '#c7d2fe', glow: '#818cf8', text: '#eef2ff' },
+    div: { top: '#f0abfc', mid: '#a21caf', bot: '#581c87', border: '#f5d0fe', glow: '#d946ef', text: '#fdf4ff' },
     route: { top: '#7dd3fc', mid: '#0284c7', bot: '#0c4a6e', border: '#bae6fd', glow: '#38bdf8', text: '#f0f9ff' },
     split: { top: '#5eead4', mid: '#0d9488', bot: '#134e4a', border: '#99f6e4', glow: '#2dd4bf', text: '#f0fdfa' }
   };
@@ -413,8 +414,52 @@
   }
 
   /* =========================================================================
-   * 4. SIMULATION ENGINE (Deterministic Conduit-Abacus Solver)
+   * 4. NUMERICAL ENGINE & SIMULATION ENGINE
    * ========================================================================= */
+  class NumericalEngine {
+    static applyOperation(current, bead) {
+      if (!bead) return current;
+      if (bead.type === 'add') return current + bead.value;
+      if (bead.type === 'sub') return current - bead.value;
+      if (bead.type === 'mul') return current * bead.value;
+      if (bead.type === 'div') {
+        if (!bead.value) return current;
+        const result = current / bead.value;
+        return Number.isInteger(result) ? result : Math.round(result * 100) / 100;
+      }
+      return current;
+    }
+
+    static checkTarget(current, target) {
+      if (current === null || current === undefined) {
+        return { matched: false, delta: -target, overloaded: false, underloaded: true, status: 'empty' };
+      }
+      const delta = current - target;
+      const matched = Math.abs(delta) < 1e-9;
+      return {
+        matched,
+        delta,
+        overloaded: delta > 0,
+        underloaded: delta < 0,
+        status: matched ? 'matched' : delta > 0 ? 'overloaded' : 'underloaded'
+      };
+    }
+
+    static evaluateRod(beads, col, incoming) {
+      const onRod = beads
+        .filter((b) => b.col === col)
+        .sort((a, b) => a.row - b.row);
+
+      let addSum = 0;
+      for (const b of onRod) {
+        if (b.type === 'add') addSum += b.value;
+        else if (b.type === 'sub') addSum -= b.value;
+      }
+      const activeCount = onRod.filter((b) => incoming[b.row][col] !== null).length;
+      return { col, count: onRod.length, addSum, activeCount, beads: onRod };
+    }
+  }
+
   class SimulationEngine {
     static evaluate(level, beads) {
       const { rows, cols, sources, sinks, gaps } = level;
@@ -461,10 +506,13 @@
           let targetRows = [r];
 
           if (bead) {
-            if (bead.type === 'add') outVal = inVal + bead.value;
-            else if (bead.type === 'mul') outVal = inVal * bead.value;
-            else if (bead.type === 'route') targetRows = [r + bead.value];
-            else if (bead.type === 'split') targetRows = [r - 1, r + 1];
+            if (bead.type === 'route') {
+              targetRows = [r + bead.value];
+            } else if (bead.type === 'split') {
+              targetRows = [r - 1, r + 1];
+            } else {
+              outVal = NumericalEngine.applyOperation(inVal, bead);
+            }
           }
 
           outgoing[r][c] = outVal;
@@ -504,13 +552,12 @@
 
       const sinkResults = sinks.map((s) => {
         const current = exitTotals[s.row];
-        const matched = current !== null && current === s.target;
+        const check = NumericalEngine.checkTarget(current, s.target);
         return {
           row: s.row,
           target: s.target,
           current,
-          matched,
-          overloaded: current !== null && current > s.target
+          ...check
         };
       });
 
@@ -529,14 +576,9 @@
         !hasOverload;
 
       // Dynamically calculate per-rod bead counts and numeric sums
-      const rodValues = Array.from({ length: cols }, (_, c) => {
-        const onRod = beads.filter((b) => b.col === c);
-        const addSum = onRod
-          .filter((b) => b.type === 'add')
-          .reduce((sum, b) => sum + b.value, 0);
-        const activeCount = onRod.filter((b) => incoming[b.row][c] !== null).length;
-        return { col: c, count: onRod.length, addSum, activeCount };
-      });
+      const rodValues = Array.from({ length: cols }, (_, c) =>
+        NumericalEngine.evaluateRod(beads, c, incoming)
+      );
 
       return { incoming, outgoing, segments, sinkResults, allSolved, rodValues, blockedSet };
     }
