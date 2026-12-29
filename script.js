@@ -465,6 +465,8 @@
       const { rows, cols, sources, sinks, gaps } = level;
 
       const gapSet = new Set(gaps.map(([r, c]) => `${r},${c}`));
+      const blockedNodeSet = new Set((level.blockedNodes || []).map(([r, c]) => `${r},${c}`));
+      const gateMap = new Map((level.gates || []).map((g) => [`${g.row},${g.col}`, g]));
       const beadMap = new Map();
       for (const b of beads) {
         beadMap.set(`${b.row},${b.col}`, b);
@@ -501,6 +503,9 @@
           const bead = beadMap.get(key);
 
           if (isGap && !bead) continue;
+          if (blockedNodeSet.has(key)) continue;
+          const gate = gateMap.get(key);
+          if (gate && inVal < gate.min) continue;
 
           let outVal = inVal;
           let targetRows = [r];
@@ -582,7 +587,17 @@
         NumericalEngine.evaluateRod(beads, c, incoming)
       );
 
-      return { incoming, outgoing, segments, sinkResults, allSolved, rodValues, blockedSet };
+      return {
+        incoming,
+        outgoing,
+        segments,
+        sinkResults,
+        allSolved,
+        rodValues,
+        blockedSet,
+        blockedNodeSet,
+        gateMap
+      };
     }
   }
 
@@ -787,7 +802,12 @@
         // Start mouse-based conduit routing from an empty board node
         if (e.button === 0) {
           const node = this.engine.renderer.hitTestNode(pt.x, pt.y, this.engine.state.level);
-          if (node && node.col < this.engine.state.level.cols - 1) {
+          const blockedNodes = this.engine.state.sim.blockedNodeSet;
+          if (
+            node &&
+            node.col < this.engine.state.level.cols - 1 &&
+            !(blockedNodes && blockedNodes.has(`${node.row},${node.col}`))
+          ) {
             this.canvas.setPointerCapture(e.pointerId);
             this.routeDrag = {
               fromCol: node.col,
@@ -820,11 +840,13 @@
         this.routeDrag.curX = pt.x;
         this.routeDrag.curY = pt.y;
         const target = this.engine.renderer.hitTestNode(pt.x, pt.y, this.engine.state.level);
+        const blockedNodes = this.engine.state.sim.blockedNodeSet;
         if (
           target &&
           target.col === this.routeDrag.fromCol + 1 &&
           target.row >= 0 &&
-          target.row < this.engine.state.level.rows
+          target.row < this.engine.state.level.rows &&
+          !(blockedNodes && blockedNodes.has(`${target.row},${target.col}`))
         ) {
           this.routeDrag.validTarget = target;
         } else {
@@ -1025,6 +1047,22 @@
       return null;
     }
 
+    hitTestNode(x, y, level) {
+      if (!this.layout) return null;
+      const radius = Math.max(18, Math.min(28, Math.min(this.layout.cellW, this.layout.cellH) * 0.32));
+      for (let r = 0; r < level.rows; r++) {
+        for (let c = 0; c < level.cols; c++) {
+          const center = this.cellCenter(c, r);
+          const dx = x - center.x;
+          const dy = y - center.y;
+          if (dx * dx + dy * dy <= radius * radius) {
+            return { col: c, row: r };
+          }
+        }
+      }
+      return null;
+    }
+
     spawnCelebration() {
       const colors = ['#38bdf8', '#fbbf24', '#10b981', '#a78bfa', '#2dd4bf'];
       for (let i = 0; i < 56; i++) {
@@ -1058,7 +1096,7 @@
       }
     }
 
-    render(state, hoverBeadId) {
+    render(state, hoverBeadId, routeDrag = null, routeFlash = null) {
       const ctx = this.ctx;
       const level = state.level;
       this.computeLayout(level);
@@ -1072,9 +1110,11 @@
         this.drawConduitChannel(ctx, r, level.cols);
       }
 
-      // 3. Connection Nodes (regular junctions, gap sockets & blocked-route validation)
+      // 3. Connection Nodes (regular junctions, gap sockets, blocked nodes & numerical gates)
       const gapSet = new Set(level.gaps.map(([r, c]) => `${r},${c}`));
       const blockedSet = state.sim.blockedSet || new Set();
+      const blockedNodeSet = state.sim.blockedNodeSet || new Set();
+      const gateMap = state.sim.gateMap || new Map();
       for (let r = 0; r < level.rows; r++) {
         for (let c = 0; c < level.cols; c++) {
           const key = `${r},${c}`;
@@ -1082,6 +1122,11 @@
           const active = state.sim.incoming[r][c] !== null;
           const isBlocked = blockedSet.has(key);
           this.drawConnectionNode(ctx, c, r, isGap, active, isBlocked);
+          if (blockedNodeSet.has(key)) {
+            this.drawBlockedNode(ctx, c, r);
+          } else if (gateMap.has(key)) {
+            this.drawGateNode(ctx, c, r, gateMap.get(key), state.sim.incoming[r][c]);
+          }
         }
       }
 
@@ -1113,8 +1158,51 @@
         this.drawNumericalBead(ctx, bead, isSelected, isHovered);
       }
 
-      // 8. Celebration Particles
+      // 8. Custom Route Drag Preview & Validation Flash
+      if (routeDrag || routeFlash) {
+        this.drawRouteFeedback(ctx, routeDrag, routeFlash);
+      }
+
+      // 9. Celebration Particles
       this.drawParticles(ctx);
+    }
+
+    drawRouteFeedback(ctx, routeDrag, routeFlash) {
+      ctx.save();
+      if (routeDrag) {
+        const p1 = this.cellCenter(routeDrag.fromCol, routeDrag.fromRow);
+        const p2 = routeDrag.validTarget
+          ? this.cellCenter(routeDrag.validTarget.col, routeDrag.validTarget.row)
+          : { x: routeDrag.curX, y: routeDrag.curY };
+        const isOk = Boolean(routeDrag.validTarget);
+        ctx.strokeStyle = isOk ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 4;
+        ctx.setLineDash(isOk ? [] : [7, 5]);
+        ctx.shadowColor = isOk ? '#10b981' : '#f43f5e';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        const midX = (p1.x + p2.x) / 2;
+        ctx.bezierCurveTo(midX, p1.y, midX, p2.y, p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (routeFlash && performance.now() < routeFlash.until) {
+        const p1 = this.cellCenter(routeFlash.fromCol, routeFlash.fromRow);
+        const p2 =
+          routeFlash.toCol !== undefined
+            ? this.cellCenter(routeFlash.toCol, routeFlash.toRow)
+            : { x: routeFlash.toX, y: routeFlash.toY };
+        ctx.strokeStyle = routeFlash.ok ? 'rgba(16, 185, 129, 0.85)' : 'rgba(244, 63, 94, 0.85)';
+        ctx.lineWidth = 5;
+        ctx.shadowColor = routeFlash.ok ? '#10b981' : '#f43f5e';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     drawBoardFrame(ctx, level) {
@@ -1264,6 +1352,48 @@
       ctx.fill();
       this.roundRect(ctx, x - 6, padY + boardH + 5, 12, 6, 3);
       ctx.fill();
+      ctx.restore();
+    }
+
+    drawBlockedNode(ctx, col, row) {
+      const { x, y } = this.cellCenter(col, row);
+      ctx.save();
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 10;
+      this.roundRect(ctx, x - 16, y - 14, 32, 28, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fda4af';
+      ctx.font = '800 14px Rajdhani, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⊘', x, y + 0.5);
+      ctx.restore();
+    }
+
+    drawGateNode(ctx, col, row, gate, inVal) {
+      const { x, y } = this.cellCenter(col, row);
+      const passed = inVal !== null && inVal >= gate.min;
+      const color = passed ? '#10b981' : '#fbbf24';
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      this.roundRect(ctx, x - 19, y - 12, 38, 24, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = color;
+      ctx.font = '800 11px Rajdhani, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`≥${gate.min}`, x, y + 0.5);
       ctx.restore();
     }
 
@@ -1815,7 +1945,12 @@
 
       if (this.activeScreen === 'game') {
         this.renderer.update(dt, this.state);
-        this.renderer.render(this.state, this.input.hoverBeadId);
+        this.renderer.render(
+          this.state,
+          this.input.hoverBeadId,
+          this.input.routeDrag,
+          this.input.routeFlash
+        );
       }
 
       requestAnimationFrame((nextTs) => this._loop(nextTs));
