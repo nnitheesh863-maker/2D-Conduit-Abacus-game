@@ -1123,12 +1123,22 @@
           ctx.stroke();
         }
       } else {
-        ctx.fillStyle = isActive ? 'rgba(56, 189, 248, 0.85)' : 'rgba(100, 116, 139, 0.45)';
+        // Expanding pulse ring on active connection nodes
+        if (isActive) {
+          const pulse = (this.time * 1.6 + col * 0.25 + row * 0.15) % 1;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - pulse) * 0.65})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x, y, 5 + pulse * 10, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isActive ? 'rgba(56, 189, 248, 0.92)' : 'rgba(100, 116, 139, 0.45)';
         ctx.strokeStyle = isActive ? '#bae6fd' : 'rgba(148, 163, 184, 0.25)';
         ctx.lineWidth = 1.4;
         if (isActive) {
           ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 8;
+          ctx.shadowBlur = 10;
         }
         ctx.beginPath();
         ctx.arc(x, y, 5, 0, Math.PI * 2);
@@ -1217,24 +1227,48 @@
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Moving energy pulse orb
-      const t = (this.time * speed) % 1;
-      let px, py;
-      if (seg.fromRow !== seg.toRow) {
-        const midX = (p1.x + p2.x) / 2;
-        px = this.cubicBezier(p1.x, midX, midX, p2.x, t);
-        py = this.cubicBezier(p1.y, p1.y, p2.y, p2.y, t);
-      } else {
-        px = p1.x + (p2.x - p1.x) * t;
-        py = p1.y + (p2.y - p1.y) * t;
+      // Staggered animated energy particles travelling along the conduit
+      const isCurved = seg.fromRow !== seg.toRow;
+      const midX = (p1.x + p2.x) / 2;
+      const samplePoint = (t) =>
+        isCurved
+          ? {
+              x: this.cubicBezier(p1.x, midX, midX, p2.x, t),
+              y: this.cubicBezier(p1.y, p1.y, p2.y, p2.y, t)
+            }
+          : {
+              x: p1.x + (p2.x - p1.x) * t,
+              y: p1.y + (p2.y - p1.y) * t
+            };
+
+      for (let i = 0; i < 3; i++) {
+        const t = (this.time * speed * 0.75 + i / 3) % 1;
+        const pt = samplePoint(t);
+        ctx.fillStyle = i === 0 ? '#ffffff' : 'rgba(125, 211, 252, 0.9)';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = i === 0 ? 10 : 6;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, i === 0 ? 3.5 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = '#7dd3fc';
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      ctx.arc(px, py, 3.4, 0, Math.PI * 2);
-      ctx.fill();
       ctx.shadowBlur = 0;
+
+      // Directional arrow at segment midpoint
+      const a0 = samplePoint(0.46);
+      const a1 = samplePoint(0.54);
+      const angle = Math.atan2(a1.y - a0.y, a1.x - a0.x);
+      ctx.save();
+      ctx.translate(a1.x, a1.y);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-4, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
 
       // Live charge badge
       if (settings.showValues && !seg.isExit && !seg.isEntry) {
