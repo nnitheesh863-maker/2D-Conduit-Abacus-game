@@ -516,7 +516,17 @@
 
       const allSolved = sinkResults.length > 0 && sinkResults.every((s) => s.matched);
 
-      return { incoming, outgoing, segments, sinkResults, allSolved };
+      // Dynamically calculate per-rod bead counts and numeric sums
+      const rodValues = Array.from({ length: cols }, (_, c) => {
+        const onRod = beads.filter((b) => b.col === c);
+        const addSum = onRod
+          .filter((b) => b.type === 'add')
+          .reduce((sum, b) => sum + b.value, 0);
+        const activeCount = onRod.filter((b) => incoming[b.row][c] !== null).length;
+        return { col: c, count: onRod.length, addSum, activeCount };
+      });
+
+      return { incoming, outgoing, segments, sinkResults, allSolved, rodValues };
     }
   }
 
@@ -928,9 +938,12 @@
         }
       }
 
-      // 4. Vertical Metallic Abacus Rods
+      // 4. Vertical Metallic Abacus Rods + Dynamic Rod Value Readouts
       for (let c = 0; c < level.cols; c++) {
         this.drawAbacusRod(ctx, c);
+        if (state.sim.rodValues && state.sim.rodValues[c]) {
+          this.drawRodReadout(ctx, state.sim.rodValues[c]);
+        }
       }
 
       // 5. Energized Conduit Segments & Pulse Particles
@@ -1075,6 +1088,29 @@
       ctx.fill();
       this.roundRect(ctx, x - 6, padY + boardH + 5, 12, 6, 3);
       ctx.fill();
+      ctx.restore();
+    }
+
+    drawRodReadout(ctx, info) {
+      const { padY, boardH } = this.layout;
+      const x = this.cellCenter(info.col, 0).x;
+      const y = padY + boardH + 22;
+      const sumText = info.addSum > 0 ? `+${info.addSum}` : String(info.addSum);
+      const isLit = info.activeCount > 0;
+
+      ctx.save();
+      ctx.fillStyle = isLit ? 'rgba(56, 189, 248, 0.16)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeStyle = isLit ? 'rgba(56, 189, 248, 0.55)' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1.2;
+      this.roundRect(ctx, x - 24, y - 9, 48, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isLit ? '#7dd3fc' : '#94a3b8';
+      ctx.font = '700 10.5px Rajdhani, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Σ ${sumText}`, x, y + 0.5);
       ctx.restore();
     }
 
