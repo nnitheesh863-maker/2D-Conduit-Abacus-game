@@ -1885,7 +1885,19 @@
       this.elMoves.textContent = String(this.state.moves);
       this.elPar.textContent = String(lvl.par);
       this.elTitle.textContent = `${String(lvl.id).padStart(2, '0')} · ${lvl.name}`;
-      this.elHint.textContent = lvl.hint;
+      if (this.state.levelIndex === 0 && !this.state.sim.allSolved) {
+        const b1 = this.state.beads.find((b) => b.id === 'b1');
+        const b2 = this.state.beads.find((b) => b.id === 'b2');
+        if (b1 && b1.row !== 1) {
+          this.elHint.textContent = 'Tutorial Step 1/2: Drag the orange +1 bead on Rod 2 down to the glowing gap in Row 2.';
+        } else if (b2 && b2.row !== 1) {
+          this.elHint.textContent = 'Tutorial Step 2/2: Great! Now drag the orange +1 bead on Rod 3 up to Row 2 to reach 4.';
+        } else {
+          this.elHint.textContent = lvl.hint;
+        }
+      } else {
+        this.elHint.textContent = lvl.hint;
+      }
       this.btnUndo.disabled = this.state.undoStack.length === 0 || this.state.phase !== 'PLAYING';
 
       // Populate live Objective Strip
