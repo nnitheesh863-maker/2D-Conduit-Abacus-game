@@ -715,6 +715,8 @@
           this.bestMoves[this.level.id] = this.moves;
           this._saveJSON('conduit_abacus_best_moves', this.bestMoves);
         }
+      } else if (this.phase === 'PLAYING' && this.moves >= this.level.par + 4) {
+        this.phase = 'GAME_OVER';
       }
     }
 
@@ -1788,6 +1790,7 @@
       this.btnUndo = document.getElementById('btn-undo');
       this.btnSound = document.getElementById('btn-sound');
       this.modalComplete = document.getElementById('modal-complete');
+      this.modalGameOver = document.getElementById('modal-gameover');
       this.modalPause = document.getElementById('modal-pause');
       this.modalLevels = document.getElementById('modal-levels');
       this.modalSettings = document.getElementById('modal-settings');
@@ -1881,6 +1884,14 @@
       document.getElementById('btn-replay').addEventListener('click', () => {
         this.modalComplete.classList.add('hidden');
         this.resetLevel();
+      });
+      document.getElementById('btn-gameover-retry').addEventListener('click', () => {
+        this.modalGameOver.classList.add('hidden');
+        this.resetLevel();
+      });
+      document.getElementById('btn-gameover-menu').addEventListener('click', () => {
+        this.modalGameOver.classList.add('hidden');
+        this._showScreen('menu');
       });
       document.getElementById('btn-next').addEventListener('click', () => {
         this.modalComplete.classList.add('hidden');
@@ -1985,6 +1996,11 @@
         this.audio.playVictory();
         this.renderer.spawnCelebration();
         this._showCompleteModal();
+      } else if (this.state.phase === 'GAME_OVER') {
+        this.audio.playClack(140);
+        document.getElementById('gameover-stats').textContent =
+          `Used ${this.state.moves} / ${this.state.level.par + 4} allowed moves (Par ${this.state.level.par}).`;
+        this.modalGameOver.classList.remove('hidden');
       }
     }
 

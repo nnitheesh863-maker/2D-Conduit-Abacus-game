@@ -138,6 +138,19 @@
     </div>
   </div>
 
+  <!-- Game Over Modal -->
+  <div id="modal-gameover" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="modal-card">
+      <div class="modal-badge" style="color:#fda4af;background:rgba(244,63,94,0.14);border-color:rgba(244,63,94,0.4);">MOVE LIMIT EXCEEDED</div>
+      <h2 id="gameover-title">Circuit Unstable</h2>
+      <p id="gameover-stats" class="modal-desc">You exhausted the allowed moves for this puzzle.</p>
+      <div class="modal-actions">
+        <button id="btn-gameover-retry" class="btn btn-hero">⟳ Retry Level</button>
+        <button id="btn-gameover-menu" class="btn btn-danger-outline">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Level Complete Modal -->
   <div id="modal-complete" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="complete-title">
     <div class="modal-card">
