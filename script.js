@@ -461,7 +461,7 @@
   }
 
   class SimulationEngine {
-    static evaluate(level, beads) {
+    static evaluate(level, beads, customRoutes = null) {
       const { rows, cols, sources, sinks, gaps } = level;
 
       const gapSet = new Set(gaps.map(([r, c]) => `${r},${c}`));
@@ -513,6 +513,8 @@
             } else {
               outVal = NumericalEngine.applyOperation(inVal, bead);
             }
+          } else if (customRoutes && customRoutes.has(key)) {
+            targetRows = [customRoutes.get(key)];
           }
 
           outgoing[r][c] = outVal;
@@ -643,13 +645,14 @@
       this.beads = lvl.beads.map((b) => ({ ...b, visualRow: b.row }));
       this.moves = 0;
       this.undoStack = [];
+      this.customRoutes = new Map(); // "r,c" -> targetRow in col+1
       this.selectedBeadId = this.beads[0]?.id ?? null;
       this.phase = 'PLAYING';
       this.recompute();
     }
 
     recompute() {
-      this.sim = SimulationEngine.evaluate(this.level, this.beads);
+      this.sim = SimulationEngine.evaluate(this.level, this.beads, this.customRoutes);
       if (this.sim.allSolved && this.phase === 'PLAYING') {
         this.phase = 'LEVEL_COMPLETE';
         const stars = this.computeStars();
@@ -741,6 +744,8 @@
       this.canvas = canvas;
       this.engine = engine;
       this.dragging = null;
+      this.routeDrag = null; // { fromCol, fromRow, curX, curY, validTarget }
+      this.routeFlash = null; // { fromCol, fromRow, toX, toY, ok, until }
       this.hoverBeadId = null;
       this._bindEvents();
     }
@@ -752,17 +757,50 @@
 
     _bindEvents() {
       this.canvas.addEventListener('pointerdown', (e) => this._onPointerDown(e));
+      this.canvas.addEventListener('contextmenu', (e) => this._onContextMenu(e));
       window.addEventListener('pointermove', (e) => this._onPointerMove(e));
       window.addEventListener('pointerup', () => this._onPointerUp());
       window.addEventListener('pointercancel', () => this._onPointerUp());
       window.addEventListener('keydown', (e) => this._onKeyDown(e));
     }
 
+    _onContextMenu(e) {
+      e.preventDefault();
+      if (!this.engine.isPlayingScreen() || this.engine.state.phase !== 'PLAYING') return;
+      const pt = this._getCanvasPoint(e);
+      const node = this.engine.renderer.hitTestNode(pt.x, pt.y, this.engine.state.level);
+      if (!node) return;
+      const key = `${node.row},${node.col}`;
+      if (this.engine.state.customRoutes.has(key)) {
+        this.engine.state.customRoutes.delete(key);
+        this.engine.state.recompute();
+        this.engine.audio.playClack(200);
+        this.engine.onStateChanged();
+      }
+    }
+
     _onPointerDown(e) {
       if (!this.engine.isPlayingScreen() || this.engine.state.phase !== 'PLAYING') return;
       const pt = this._getCanvasPoint(e);
       const hit = this.engine.renderer.hitTestBead(pt.x, pt.y, this.engine.state);
-      if (!hit) return;
+      if (!hit) {
+        // Start mouse-based conduit routing from an empty board node
+        if (e.button === 0) {
+          const node = this.engine.renderer.hitTestNode(pt.x, pt.y, this.engine.state.level);
+          if (node && node.col < this.engine.state.level.cols - 1) {
+            this.canvas.setPointerCapture(e.pointerId);
+            this.routeDrag = {
+              fromCol: node.col,
+              fromRow: node.row,
+              curX: pt.x,
+              curY: pt.y,
+              validTarget: null
+            };
+            this.engine.audio.playClack(460);
+          }
+        }
+        return;
+      }
 
       this.canvas.setPointerCapture(e.pointerId);
       this.canvas.classList.add('dragging');
@@ -778,6 +816,22 @@
 
     _onPointerMove(e) {
       const pt = this._getCanvasPoint(e);
+      if (this.routeDrag) {
+        this.routeDrag.curX = pt.x;
+        this.routeDrag.curY = pt.y;
+        const target = this.engine.renderer.hitTestNode(pt.x, pt.y, this.engine.state.level);
+        if (
+          target &&
+          target.col === this.routeDrag.fromCol + 1 &&
+          target.row >= 0 &&
+          target.row < this.engine.state.level.rows
+        ) {
+          this.routeDrag.validTarget = target;
+        } else {
+          this.routeDrag.validTarget = null;
+        }
+        return;
+      }
       if (!this.dragging) {
         if (!this.engine.isPlayingScreen()) {
           this.hoverBeadId = null;
@@ -807,6 +861,37 @@
     }
 
     _onPointerUp() {
+      if (this.routeDrag) {
+        const rd = this.routeDrag;
+        this.routeDrag = null;
+        if (rd.validTarget) {
+          const key = `${rd.fromRow},${rd.fromCol}`;
+          // Replace any existing route from this node cleanly (no invalid overlaps)
+          this.engine.state.customRoutes.set(key, rd.validTarget.row);
+          this.engine.state.recompute();
+          this.engine.audio.playLock();
+          this.engine.onStateChanged();
+          this.routeFlash = {
+            fromCol: rd.fromCol,
+            fromRow: rd.fromRow,
+            toCol: rd.validTarget.col,
+            toRow: rd.validTarget.row,
+            ok: true,
+            until: performance.now() + 450
+          };
+        } else {
+          this.engine.audio.playClack(150);
+          this.routeFlash = {
+            fromCol: rd.fromCol,
+            fromRow: rd.fromRow,
+            toX: rd.curX,
+            toY: rd.curY,
+            ok: false,
+            until: performance.now() + 350
+          };
+        }
+        return;
+      }
       if (!this.dragging) return;
       this.canvas.classList.remove('dragging');
       const { prevSnapshot } = this.dragging;
@@ -822,6 +907,11 @@
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
 
       const key = e.key.toLowerCase();
+      if (key === 'escape' && this.routeDrag) {
+        this.routeDrag = null;
+        this.engine.audio.playClack(160);
+        return;
+      }
       if (key === 'z') {
         e.preventDefault();
         if (this.engine.state.undo()) {
