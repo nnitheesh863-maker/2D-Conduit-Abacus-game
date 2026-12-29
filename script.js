@@ -636,6 +636,7 @@
       this.phase = 'PLAYING'; // PLAYING | LEVEL_COMPLETE
       this.sim = null;
       this.progress = this._loadJSON('conduit_abacus_progress', {});
+      this.bestMoves = this._loadJSON('conduit_abacus_best_moves', {});
       this.settings = Object.assign(
         { sound: true, bgAnim: true, showValues: true, pulseSpeed: 1.35 },
         this._loadJSON('conduit_abacus_settings', {})
@@ -665,7 +666,15 @@
 
     clearProgress() {
       this.progress = {};
+      this.bestMoves = {};
       this._saveJSON('conduit_abacus_progress', this.progress);
+      this._saveJSON('conduit_abacus_best_moves', this.bestMoves);
+    }
+
+    isLevelUnlocked(index) {
+      if (index === 0) return true;
+      const prevLvl = LEVELS[index - 1];
+      return Boolean(prevLvl && (this.progress[prevLvl.id] || 0) > 0);
     }
 
     totalStars() {
@@ -697,6 +706,11 @@
         if (stars > prev) {
           this.progress[this.level.id] = stars;
           this._saveJSON('conduit_abacus_progress', this.progress);
+        }
+        const prevBest = this.bestMoves[this.level.id];
+        if (prevBest === undefined || this.moves < prevBest) {
+          this.bestMoves[this.level.id] = this.moves;
+          this._saveJSON('conduit_abacus_best_moves', this.bestMoves);
         }
       }
     }
@@ -1857,18 +1871,30 @@
       grid.innerHTML = '';
       LEVELS.forEach((lvl, idx) => {
         const stars = this.state.progress[lvl.id] || 0;
+        const best = this.state.bestMoves[lvl.id];
+        const unlocked = this.state.isLevelUnlocked(idx);
+        const diff =
+          lvl.id === 1 ? 'TUTORIAL' : lvl.id <= 4 ? 'EASY' : lvl.id <= 7 ? 'MEDIUM' : lvl.id <= 10 ? 'HARD' : 'EXPERT';
+
         const tile = document.createElement('button');
-        tile.className = 'level-tile' + (idx === this.state.levelIndex ? ' active' : '');
+        tile.className =
+          'level-tile' +
+          (idx === this.state.levelIndex ? ' active' : '') +
+          (!unlocked ? ' locked' : '');
+        tile.disabled = !unlocked;
         tile.innerHTML = `
-          <div class="level-tile-num">NODE ${String(lvl.id).padStart(2, '0')}</div>
-          <div class="level-tile-name">${lvl.name}</div>
+          <div class="level-tile-num">NODE ${String(lvl.id).padStart(2, '0')} · ${diff}</div>
+          <div class="level-tile-name">${unlocked ? lvl.name : '🔒 Locked'}</div>
           <div class="level-tile-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+          ${best !== undefined ? `<div class="level-tile-num">Best: ${best} moves</div>` : ''}
         `;
-        tile.addEventListener('click', () => {
-          this.modalLevels.classList.add('hidden');
-          this.loadLevel(idx);
-          this._showScreen('game');
-        });
+        if (unlocked) {
+          tile.addEventListener('click', () => {
+            this.modalLevels.classList.add('hidden');
+            this.loadLevel(idx);
+            this._showScreen('game');
+          });
+        }
         grid.appendChild(tile);
       });
       this.modalLevels.classList.remove('hidden');
