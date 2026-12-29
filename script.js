@@ -1786,7 +1786,9 @@
       this.elHint = document.getElementById('level-hint');
 
       this.btnUndo = document.getElementById('btn-undo');
+      this.btnSound = document.getElementById('btn-sound');
       this.modalComplete = document.getElementById('modal-complete');
+      this.modalPause = document.getElementById('modal-pause');
       this.modalLevels = document.getElementById('modal-levels');
       this.modalSettings = document.getElementById('modal-settings');
       this.modalHelp = document.getElementById('modal-help');
@@ -1815,6 +1817,39 @@
         }
       });
       document.getElementById('btn-reset').addEventListener('click', () => this.resetLevel());
+      document.getElementById('btn-hint').addEventListener('click', () => {
+        this.audio.playClack(460);
+        const blocked = this.state.sim.blockedSet;
+        if (blocked && blocked.size > 0) {
+          const [r, c] = [...blocked][0].split(',').map(Number);
+          this.elHint.textContent = `Hint: Bridge the active gap at Row ${r + 1}, Rod ${c + 1} with a bead!`;
+        } else {
+          this.elHint.textContent = `Hint: ${this.state.level.hint}`;
+        }
+      });
+      document.getElementById('btn-pause').addEventListener('click', () => {
+        this.modalPause.classList.remove('hidden');
+      });
+      document.getElementById('btn-resume').addEventListener('click', () => {
+        this.modalPause.classList.add('hidden');
+      });
+      document.getElementById('btn-pause-restart').addEventListener('click', () => {
+        this.modalPause.classList.add('hidden');
+        this.resetLevel();
+      });
+      document.getElementById('btn-pause-menu').addEventListener('click', () => {
+        this.modalPause.classList.add('hidden');
+        this._showScreen('menu');
+      });
+      if (this.btnSound) {
+        this.btnSound.textContent = this.state.settings.sound ? '🔊' : '🔇';
+        this.btnSound.addEventListener('click', () => {
+          this.state.settings.sound = !this.state.settings.sound;
+          this.state.saveSettings();
+          this._applySettings();
+          this.btnSound.textContent = this.state.settings.sound ? '🔊' : '🔇';
+        });
+      }
       document.getElementById('btn-levels').addEventListener('click', () => this.openLevelsModal());
       document.getElementById('btn-settings').addEventListener('click', () => this.openSettingsModal());
       document.getElementById('btn-help').addEventListener('click', () => {
