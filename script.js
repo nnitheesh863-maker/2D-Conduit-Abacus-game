@@ -514,7 +514,19 @@
         };
       });
 
-      const allSolved = sinkResults.length > 0 && sinkResults.every((s) => s.matched);
+      // Validate every gap connection and endpoint before accepting the route
+      const blockedGaps = [];
+      for (const [r, c] of gaps) {
+        if (incoming[r][c] !== null && !beadMap.has(`${r},${c}`)) {
+          blockedGaps.push(`${r},${c}`);
+        }
+      }
+      const blockedSet = new Set(blockedGaps);
+      const hasOverload = sinkResults.some((s) => s.overloaded);
+      const allSolved =
+        sinkResults.length > 0 &&
+        sinkResults.every((s) => s.matched) &&
+        !hasOverload;
 
       // Dynamically calculate per-rod bead counts and numeric sums
       const rodValues = Array.from({ length: cols }, (_, c) => {
@@ -526,7 +538,7 @@
         return { col: c, count: onRod.length, addSum, activeCount };
       });
 
-      return { incoming, outgoing, segments, sinkResults, allSolved, rodValues };
+      return { incoming, outgoing, segments, sinkResults, allSolved, rodValues, blockedSet };
     }
   }
 
@@ -928,13 +940,16 @@
         this.drawConduitChannel(ctx, r, level.cols);
       }
 
-      // 3. Connection Nodes (regular junctions & dashed gap sockets)
+      // 3. Connection Nodes (regular junctions, gap sockets & blocked-route validation)
       const gapSet = new Set(level.gaps.map(([r, c]) => `${r},${c}`));
+      const blockedSet = state.sim.blockedSet || new Set();
       for (let r = 0; r < level.rows; r++) {
         for (let c = 0; c < level.cols; c++) {
-          const isGap = gapSet.has(`${r},${c}`);
+          const key = `${r},${c}`;
+          const isGap = gapSet.has(key);
           const active = state.sim.incoming[r][c] !== null;
-          this.drawConnectionNode(ctx, c, r, isGap, active);
+          const isBlocked = blockedSet.has(key);
+          this.drawConnectionNode(ctx, c, r, isGap, active, isBlocked);
         }
       }
 
@@ -1028,17 +1043,24 @@
       ctx.restore();
     }
 
-    drawConnectionNode(ctx, col, row, isGap, isActive) {
+    drawConnectionNode(ctx, col, row, isGap, isActive, isBlocked = false) {
       const { x, y } = this.cellCenter(col, row);
       ctx.save();
       if (isGap) {
         const w = Math.min(48, this.layout.cellW * 0.54);
         const h = Math.min(24, this.layout.cellH * 0.36);
-        ctx.fillStyle = '#050811';
-        ctx.strokeStyle = isActive ? '#fbbf24' : 'rgba(245, 158, 11, 0.72)';
+        ctx.fillStyle = isBlocked ? 'rgba(244, 63, 94, 0.14)' : '#050811';
+        ctx.strokeStyle = isBlocked
+          ? '#f43f5e'
+          : isActive
+            ? '#fbbf24'
+            : 'rgba(245, 158, 11, 0.72)';
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 3]);
-        if (isActive) {
+        if (isBlocked) {
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 12;
+        } else if (isActive) {
           ctx.shadowColor = '#f59e0b';
           ctx.shadowBlur = 10;
         }
@@ -1046,6 +1068,18 @@
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
+
+        if (isBlocked) {
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#fda4af';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(x - 5, y - 5);
+          ctx.lineTo(x + 5, y + 5);
+          ctx.moveTo(x + 5, y - 5);
+          ctx.lineTo(x - 5, y + 5);
+          ctx.stroke();
+        }
       } else {
         ctx.fillStyle = isActive ? 'rgba(56, 189, 248, 0.85)' : 'rgba(100, 116, 139, 0.45)';
         ctx.strokeStyle = isActive ? '#bae6fd' : 'rgba(148, 163, 184, 0.25)';
