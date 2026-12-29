@@ -231,6 +231,28 @@
         { id: 'b5', col: 4, row: 2, type: 'mul', value: 2, label: '×2' },
         { id: 'b6', col: 4, row: 4, type: 'add', value: 1, label: '+1' }
       ]
+    },
+    {
+      id: 11,
+      name: 'Quantum Citadel',
+      hint: 'Amplify, split, clear the ≥8 gate, and balance both sinks using ×2, ⑂, +2, and ÷2.',
+      rows: 5,
+      cols: 6,
+      par: 5,
+      sources: [{ row: 2, value: 4 }],
+      sinks: [
+        { row: 1, target: 10 },
+        { row: 3, target: 4 }
+      ],
+      gaps: [[2, 1], [2, 2], [1, 3], [3, 3]],
+      blockedNodes: [[0, 4], [4, 4]],
+      gates: [{ row: 1, col: 4, min: 8 }],
+      beads: [
+        { id: 'b1', col: 1, row: 0, type: 'mul', value: 2, label: '×2' },
+        { id: 'b2', col: 2, row: 4, type: 'split', value: 0, label: '⑂' },
+        { id: 'b3', col: 3, row: 0, type: 'add', value: 2, label: '+2' },
+        { id: 'b4', col: 3, row: 4, type: 'div', value: 2, label: '÷2' }
+      ]
     }
   ];
 
